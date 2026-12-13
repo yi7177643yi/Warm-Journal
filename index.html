@@ -584,25 +584,27 @@
                     : 'text-paper-ink group-hover:bg-paper-border/40'}">
                 ${day}
               </span>
-
-              <div class="flex items-center gap-1">
-                ${dailyData?.mood ? `<span class="text-xs sm:text-sm" title="當日心情">${dailyData.mood}</span>` : ''}
-                ${dayOfWeek === 1 || day === 1 ? `<span class="hidden md:inline-block text-[10px] font-medium px-1.5 py-0.5 rounded bg-paper-bg text-paper-muted border border-paper-border/80">第${weekInfo.weekNum}週</span>` : ''}
-              </div>
+              ${dailyData?.mood ? `<span class="text-xs sm:text-sm leading-none">${dailyData.mood}</span>` : ''}
             </div>
 
-            <!-- 中間預覽內容（優先顯示自由計劃中的時間軸行程，其次顯示焦點/筆記摘要） -->
-            <div class="w-full my-1 flex-1 overflow-hidden space-y-1">
+            <!-- 中間預覽內容（優先以並排時間小方塊呈現時間行程，節省手機畫面高度） -->
+            <div class="w-full my-1 flex-1 overflow-hidden">
               ${timedItems.length > 0 ? `
-                ${timedItems.slice(0, 3).map(ev => `
-                  <div class="flex items-center gap-1 text-[10px] sm:text-[11px] leading-tight bg-paper-accent/10 text-paper-ink px-1.5 py-0.5 rounded border-l-2 border-paper-accent truncate">
-                    <span class="font-semibold text-paper-accent shrink-0">${escapeHtml(ev.time)}</span>
-                    <span class="truncate">${escapeHtml(ev.title)}</span>
-                  </div>
-                `).join('')}
-                ${timedItems.length > 3 ? `
-                  <div class="text-[10px] text-paper-muted pl-1">+ 還有 ${timedItems.length - 3} 項時間行程</div>
-                ` : ''}
+                <div class="flex flex-wrap gap-1 items-start content-start">
+                  ${timedItems.slice(0, 4).map(ev => `
+                    <span
+                      title="${escapeHtml(ev.time + ' ' + ev.title)}"
+                      class="inline-flex items-center justify-center text-[10px] sm:text-[11px] font-semibold leading-none bg-paper-accent/15 text-paper-accentDark border border-paper-accent/30 px-1.5 py-0.5 rounded-md tabular-nums"
+                    >
+                      ${escapeHtml(ev.time)}
+                    </span>
+                  `).join('')}
+                  ${timedItems.length > 4 ? `
+                    <span class="inline-flex items-center justify-center text-[10px] font-medium leading-none bg-paper-bg text-paper-muted border border-paper-border px-1.5 py-0.5 rounded-md">
+                      +${timedItems.length - 4}
+                    </span>
+                  ` : ''}
+                </div>
               ` : previewText ? `
                 <p class="text-[11px] sm:text-xs text-paper-ink/85 line-clamp-2 leading-snug bg-paper-bg/80 px-1.5 py-1 rounded border-l-2 border-paper-accent">
                   ${escapeHtml(previewText)}
