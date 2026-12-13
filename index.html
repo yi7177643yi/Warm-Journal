@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- 20261213 初版-->
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
@@ -17,7 +18,7 @@
         extend: {
           colors: {
             paper: {
-              bg: '#F9F7F2',       // 溫潤米白紙張底色
+              bg: '#FAF8F5',       // 溫潤米白紙張底色
               card: '#FFFDF9',     // 卡片微亮紙色
               hover: '#F3EFE6',    // 懸停暖沙色
               border: '#E5DFD3',   // 柔和紙張邊線
@@ -25,7 +26,9 @@
               accentDark: '#9A6340',
               sage: '#6B8E78',     // 鼠尾草綠（完成進度）
               sageLight: '#EBF2EE',
-              ink: '#36322D',      // 暖炭黑墨水色
+              rose: '#C87D76',     // 暖玫瑰粉（感恩日記點綴）
+              roseLight: '#FBF3F2',
+              ink: '#2C2825',      // 暖炭黑墨水色
               muted: '#827B72',    // 次要文字灰棕
               weekend: '#A65D57'   // 週末暖紅棕
             }
@@ -75,6 +78,13 @@
       background-image: linear-gradient(to bottom, transparent 31px, #EFECE6 32px);
       background-size: 100% 32px;
       line-height: 32px;
+    }
+
+    /* 感恩日記暖粉紙張質感 */
+    .gratitude-paper {
+      background-color: #FDF9F8;
+      background-image: radial-gradient(#EEDAD7 0.6px, transparent 0.6px);
+      background-size: 16px 16px;
     }
 
     /* 平滑頁面切換動畫 */
@@ -214,6 +224,7 @@
      */
 
     const STORAGE_KEY_MONTHLY = 'warm_planner_monthly_tasks_v1';
+    const STORAGE_KEY_MONTHLY_NOTES = 'warm_planner_monthly_notes_v1';
     const STORAGE_KEY_DAILY = 'warm_planner_daily_plans_v1';
 
     // 預設目前日期為 2026 年 12 月 13 日（符合使用者當前時間背景）
@@ -227,6 +238,7 @@
       currentMonth: TODAY_MONTH, // 0 - 11
       selectedDateStr: formatDateStr(TODAY_YEAR, TODAY_MONTH, TODAY_DAY),
       monthlyTasks: {},
+      monthlyNotes: {},
       dailyPlans: {},
       editingTaskId: null
     };
@@ -241,6 +253,7 @@
     function loadFromStorage() {
       try {
         const savedMonthly = localStorage.getItem(STORAGE_KEY_MONTHLY);
+        const savedMonthlyNotes = localStorage.getItem(STORAGE_KEY_MONTHLY_NOTES);
         const savedDaily = localStorage.getItem(STORAGE_KEY_DAILY);
 
         if (savedMonthly) {
@@ -274,15 +287,32 @@
           saveMonthlyToStorage(false);
         }
 
+        if (savedMonthlyNotes) {
+          state.monthlyNotes = JSON.parse(savedMonthlyNotes);
+        } else {
+          state.monthlyNotes = {
+            '2026-12': {
+              theme: '沉澱收尾，帶著感恩迎接嶄新一年',
+              memo: '• 本月關鍵字：簡化、回顧、溫暖陪伴\n• 記得預留年底最後一週的靜心時間，整理今年最值得紀念的三個時刻。'
+            }
+          };
+          saveMonthlyNotesToStorage(false);
+        }
+
         if (savedDaily) {
           state.dailyPlans = JSON.parse(savedDaily);
         } else {
-          // 預載 2026-12-13 (今天) 範例當日計劃
+          // 預載 2026-12-13 (今天) 範例當日計劃與感恩日記
           state.dailyPlans = {
             '2026-12-13': {
               focus: '保持平靜專注，推進第 2 週的閱讀與健康待辦',
               mood: '☕',
-              notes: '09:00 晨間咖啡與一週進度檢視\n10:30 專注時間：整理第四季專案資料\n14:30 午後閱讀時光（搭配下方每週進度清單勾選）\n19:00 散步 30 分鐘、早點休息\n\n今日靈感隨筆：\n把大目標拆解成每週小清單後，每天打開日誌都能清楚知道這週該往哪裡前進，心情踏實許多。'
+              notes: '09:00 晨間咖啡與一週進度檢視\n10:30 專注時間：整理第四季專案資料\n14:30 午後閱讀時光（搭配下方每週進度清單勾選）\n19:00 散步 30 分鐘、早點休息\n\n今日靈感隨筆：\n把大目標拆解成每週小清單後，每天打開日誌都能清楚知道這週該往哪裡前進，心情踏實許多。',
+              gratitude: [
+                '早晨陽光灑進書桌，喝到一杯溫度剛好的手沖咖啡',
+                '夥伴在專案討論時給予很有建設性的回饋與鼓勵',
+                '傍晚散步時微風很舒服，身體保持健康有活力'
+              ]
             }
           };
           saveDailyToStorage(false);
@@ -299,6 +329,16 @@
         if (showIndicator) triggerSaveIndicator();
       } catch (err) {
         console.error('儲存每月任務失敗:', err);
+      }
+    }
+
+    // 儲存當月主題與隨記至 localStorage
+    function saveMonthlyNotesToStorage(showIndicator = true) {
+      try {
+        localStorage.setItem(STORAGE_KEY_MONTHLY_NOTES, JSON.stringify(state.monthlyNotes));
+        if (showIndicator) triggerSaveIndicator();
+      } catch (err) {
+        console.error('儲存當月主題隨記失敗:', err);
       }
     }
 
@@ -357,8 +397,8 @@
 
     /**
      * 核心演算法：計算指定月份的「每週結構」
-     * 規則：以日曆的行（Row）或週一至週日的自然週劃分該月為第 1 週 ~ 第 N 週
-     * 確保日曆上的每一天都能精準對應到唯一一個週次，且日期範圍清楚易讀。
+     * 規則：以「禮拜一至禮拜日」的自然週劃分該月為第 1 週 ~ 第 N 週
+     * 確保以週一為首的日曆每一列都能精準對應到唯一一個週次，且日期範圍清楚易讀。
      */
     function getWeeksOfMonth(year, monthIndex) {
       const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
@@ -377,8 +417,8 @@
         currentWeek.days.push(day);
         currentWeek.endDay = day;
 
-        // 每逢週六 (6) 且不是月底最後一天，就切分下一週（與週日為首的月曆列完全對齊）
-        if (dayOfWeek === 6 && day < daysInMonth) {
+        // 每逢週日 (0) 且不是月底最後一天，就切分下一週（與週一為首的月曆列完全對齊）
+        if (dayOfWeek === 0 && day < daysInMonth) {
           weeks.push(currentWeek);
           currentWeek = {
             weekNum: weeks.length + 1,
@@ -459,6 +499,7 @@
         container.innerHTML = renderCalendarView();
       } else if (state.view === 'monthly') {
         container.innerHTML = renderMonthlyTasksView();
+        attachMonthlyNotesListeners();
       } else if (state.view === 'daily') {
         container.innerHTML = renderDailyPlanView();
         attachDailyEditorListeners();
@@ -466,15 +507,17 @@
     }
 
     /* ==========================================================================
-       1. 主畫面：當月日曆視圖 (Calendar View)
+       1. 主畫面：當月日曆視圖 (Calendar View - 禮拜一為一週第一天)
        ========================================================================== */
     function renderCalendarView() {
       const year = state.currentYear;
       const month = state.currentMonth;
       const monthNames = ['1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月'];
-      const weekHeaders = ['週日', '週一', '週二', '週三', '週四', '週五', '週六'];
+      const weekHeaders = ['週一', '週二', '週三', '週四', '週五', '週六', '週日'];
 
-      const firstDayOfWeek = new Date(year, month, 1).getDay();
+      // 轉換為週一為首的偏移量：週一=0, 週二=1, ..., 週六=5, 週日=6
+      const rawFirstDay = new Date(year, month, 1).getDay();
+      const firstDayOffset = (rawFirstDay + 6) % 7;
       const daysInMonth = new Date(year, month + 1, 0).getDate();
       const weeks = getWeeksOfMonth(year, month);
 
@@ -491,36 +534,45 @@
       // 建構日曆格子
       let cellsHtml = '';
 
-      // 月初空白格
-      for (let i = 0; i < firstDayOfWeek; i++) {
+      // 月初空白格（週一為首）
+      for (let i = 0; i < firstDayOffset; i++) {
         cellsHtml += `<div class="min-h-[86px] sm:min-h-[112px] bg-paper-bg/40 border-b border-r border-paper-border/60 p-2"></div>`;
       }
 
       // 當月每一天
       for (let day = 1; day <= daysInMonth; day++) {
         const dateStr = formatDateStr(year, month, day);
-        const dayOfWeek = new Date(year, month, day).getDay();
+        const dayOfWeek = new Date(year, month, day).getDay(); // 0=週日, 1=週一, ..., 6=週六
         const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
         const isToday = (year === TODAY_YEAR && month === TODAY_MONTH && day === TODAY_DAY);
 
         const dailyData = state.dailyPlans[dateStr];
         const hasNotes = dailyData && ((dailyData.notes && dailyData.notes.trim().length > 0) || (dailyData.focus && dailyData.focus.trim().length > 0));
+        const hasGratitude = dailyData && Array.isArray(dailyData.gratitude) && dailyData.gratitude.some(g => g && g.trim().length > 0);
         const weekInfo = getWeekInfoForDate(year, month, day);
         const weekTasks = getTasksForWeek(year, month, weekInfo.weekNum);
         const pendingWeekTasksCount = weekTasks.filter(t => !t.completed).length;
 
-        // 預覽文字摘要
+        // 自動擷取自由筆記中標註時間的行程（支援 HH:MM 或 HH：MM 格式）
+        const timedItems = extractTimedEvents(dailyData?.notes || '');
+
+        // 預覽文字摘要（若無時間行程時顯示焦點、首行筆記或感恩日記）
         let previewText = '';
-        if (dailyData?.focus?.trim()) {
-          previewText = dailyData.focus.trim();
-        } else if (dailyData?.notes?.trim()) {
-          previewText = dailyData.notes.trim().split('\n')[0];
+        if (timedItems.length === 0) {
+          if (dailyData?.focus?.trim()) {
+            previewText = dailyData.focus.trim();
+          } else if (dailyData?.notes?.trim()) {
+            previewText = dailyData.notes.trim().split('\n')[0];
+          } else if (hasGratitude) {
+            const firstGratitude = dailyData.gratitude.find(g => g && g.trim().length > 0);
+            previewText = '♡ ' + firstGratitude.trim();
+          }
         }
 
         cellsHtml += `
           <button
             onclick="navigateTo('daily', '${dateStr}')"
-            class="group relative min-h-[88px] sm:min-h-[116px] bg-paper-card hover:bg-paper-hover active:bg-paper-hover/80 border-b border-r border-paper-border p-2 sm:p-2.5 text-left flex flex-col justify-between transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-inset focus:ring-paper-accent"
+            class="group relative min-h-[96px] sm:min-h-[124px] bg-paper-card hover:bg-paper-hover active:bg-paper-hover/80 border-b border-r border-paper-border p-2 sm:p-2.5 text-left flex flex-col justify-between transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-inset focus:ring-paper-accent"
           >
             <!-- 日期數字與週次標籤 -->
             <div class="w-full flex items-center justify-between gap-1">
@@ -535,13 +587,23 @@
 
               <div class="flex items-center gap-1">
                 ${dailyData?.mood ? `<span class="text-xs sm:text-sm" title="當日心情">${dailyData.mood}</span>` : ''}
-                ${dayOfWeek === 0 || day === 1 ? `<span class="hidden md:inline-block text-[10px] font-medium px-1.5 py-0.5 rounded bg-paper-bg text-paper-muted border border-paper-border/80">第${weekInfo.weekNum}週</span>` : ''}
+                ${dayOfWeek === 1 || day === 1 ? `<span class="hidden md:inline-block text-[10px] font-medium px-1.5 py-0.5 rounded bg-paper-bg text-paper-muted border border-paper-border/80">第${weekInfo.weekNum}週</span>` : ''}
               </div>
             </div>
 
-            <!-- 中間預覽內容（當日自由計劃摘要） -->
-            <div class="w-full my-1 flex-1 overflow-hidden">
-              ${previewText ? `
+            <!-- 中間預覽內容（優先顯示自由計劃中的時間軸行程，其次顯示焦點/筆記摘要） -->
+            <div class="w-full my-1 flex-1 overflow-hidden space-y-1">
+              ${timedItems.length > 0 ? `
+                ${timedItems.slice(0, 3).map(ev => `
+                  <div class="flex items-center gap-1 text-[10px] sm:text-[11px] leading-tight bg-paper-accent/10 text-paper-ink px-1.5 py-0.5 rounded border-l-2 border-paper-accent truncate">
+                    <span class="font-semibold text-paper-accent shrink-0">${escapeHtml(ev.time)}</span>
+                    <span class="truncate">${escapeHtml(ev.title)}</span>
+                  </div>
+                `).join('')}
+                ${timedItems.length > 3 ? `
+                  <div class="text-[10px] text-paper-muted pl-1">+ 還有 ${timedItems.length - 3} 項時間行程</div>
+                ` : ''}
+              ` : previewText ? `
                 <p class="text-[11px] sm:text-xs text-paper-ink/85 line-clamp-2 leading-snug bg-paper-bg/80 px-1.5 py-1 rounded border-l-2 border-paper-accent">
                   ${escapeHtml(previewText)}
                 </p>
@@ -554,8 +616,9 @@
 
             <!-- 底部狀態指示點 -->
             <div class="w-full flex items-center justify-between text-[10px] text-paper-muted pt-0.5">
-              <div class="flex items-center gap-1">
-                ${hasNotes ? `<span class="w-1.5 h-1.5 rounded-full bg-paper-accent" title="已有當日筆記"></span>` : ''}
+              <div class="flex items-center gap-1.5">
+                ${hasNotes ? `<span class="w-1.5 h-1.5 rounded-full bg-paper-accent" title="已有當日計劃筆記"></span>` : ''}
+                ${hasGratitude ? `<span class="text-[10px] leading-none text-paper-rose" title="已寫下感恩日記">♥</span>` : ''}
                 ${weekTasks.length > 0 ? `<span class="w-1.5 h-1.5 rounded-full bg-paper-sage" title="本週有進度任務"></span>` : ''}
               </div>
               ${pendingWeekTasksCount > 0 ? `<span class="hidden sm:inline text-[10px] text-paper-sage font-medium">週待辦 ${pendingWeekTasksCount}</span>` : ''}
@@ -565,7 +628,7 @@
       }
 
       // 月末補齊空白格讓邊框完整
-      const totalCells = firstDayOfWeek + daysInMonth;
+      const totalCells = firstDayOffset + daysInMonth;
       const trailingEmpty = (7 - (totalCells % 7)) % 7;
       for (let i = 0; i < trailingEmpty; i++) {
         cellsHtml += `<div class="min-h-[86px] sm:min-h-[112px] bg-paper-bg/40 border-b border-r border-paper-border/60 p-2"></div>`;
@@ -620,10 +683,10 @@
 
           <!-- 日曆主體網格 -->
           <div class="bg-paper-card border-t border-l border-paper-border rounded-2xl overflow-hidden shadow-paper">
-            <!-- 星期標頭 -->
+            <!-- 星期標頭（週六 idx=5 與週日 idx=6 套用週末色） -->
             <div class="grid grid-cols-7 bg-paper-bg border-b border-paper-border">
               ${weekHeaders.map((dayName, idx) => `
-                <div class="py-2.5 text-center text-xs sm:text-sm font-semibold border-r border-paper-border/60 ${idx === 0 || idx === 6 ? 'text-paper-weekend' : 'text-paper-muted'}">
+                <div class="py-2.5 text-center text-xs sm:text-sm font-semibold border-r border-paper-border/60 ${idx === 5 || idx === 6 ? 'text-paper-weekend' : 'text-paper-muted'}">
                   ${dayName}
                 </div>
               `).join('')}
@@ -639,6 +702,7 @@
           <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-paper-muted px-1">
             <div class="flex items-center gap-4">
               <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-paper-accent"></span>已有當日計劃筆記</span>
+              <span class="flex items-center gap-1 text-paper-rose"><span>♥</span>已記錄感恩日記</span>
               <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-paper-sage"></span>當週已設定任務清單</span>
             </div>
             <span>點擊任一日期進入「當日計劃」，點擊右上角「當月任務」管理每週清單</span>
@@ -677,7 +741,9 @@
     function renderMonthlyTasksView() {
       const year = state.currentYear;
       const month = state.currentMonth;
+      const mKey = getMonthKey(year, month);
       const weeks = getWeeksOfMonth(year, month);
+      const monthNoteData = state.monthlyNotes[mKey] || { theme: '', memo: '' };
 
       // 計算全月統計
       let totalTasks = 0;
@@ -728,12 +794,66 @@
             </div>
           </div>
 
+          <!-- 當月主題與隨記空白欄位 -->
+          <section class="bg-paper-card border border-paper-border rounded-2xl shadow-paper overflow-hidden">
+            <div class="bg-paper-bg/80 border-b border-paper-border px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-paper-accent"></span>
+                <h3 class="font-serif font-bold text-base sm:text-lg text-paper-ink">當月主題與隨記</h3>
+              </div>
+              <span class="text-xs text-paper-muted">自由寫下本月主軸、關鍵字或備忘靈感（自動儲存）</span>
+            </div>
+
+            <div class="p-4 sm:p-6 space-y-3.5">
+              <!-- 當月主題單行輸入欄 -->
+              <div class="flex items-center gap-3 bg-paper-bg/60 px-3.5 py-2.5 rounded-xl border border-paper-border/80 focus-within:border-paper-accent transition-colors">
+                <span class="text-xs font-semibold text-paper-accent shrink-0">當月主題</span>
+                <input
+                  id="monthlyThemeInput"
+                  type="text"
+                  value="${escapeHtml(monthNoteData.theme || '')}"
+                  placeholder="為 ${month + 1} 月定一個主題或一句話目標..."
+                  class="flex-1 bg-transparent text-sm sm:text-base font-medium text-paper-ink placeholder-paper-muted/60 focus:outline-none"
+                />
+              </div>
+
+              <!-- 當月隨記自由書寫區 -->
+              <div>
+                <textarea
+                  id="monthlyMemoTextarea"
+                  rows="3"
+                  placeholder="在這裡寫下當月隨記、重要提醒、想讀的書或想培養的小習慣..."
+                  class="w-full lined-paper text-sm sm:text-base text-paper-ink placeholder-paper-muted/50 px-3 sm:px-4 py-1 rounded-xl border border-paper-border/70 focus:outline-none focus:border-paper-accent resize-y min-h-[104px]"
+                >${escapeHtml(monthNoteData.memo || '')}</textarea>
+              </div>
+            </div>
+          </section>
+
           <!-- 每週進度清單卡片列表 -->
           <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
             ${weeks.map(week => renderWeeklyCard(year, month, week)).join('')}
           </div>
         </div>
       `;
+    }
+
+    // 綁定當月主題與隨記輸入框的自動儲存監聽器
+    function attachMonthlyNotesListeners() {
+      const themeInput = document.getElementById('monthlyThemeInput');
+      const memoTextarea = document.getElementById('monthlyMemoTextarea');
+
+      const handleMonthlyNoteUpdate = () => {
+        const mKey = getMonthKey(state.currentYear, state.currentMonth);
+        if (!state.monthlyNotes[mKey]) {
+          state.monthlyNotes[mKey] = { theme: '', memo: '' };
+        }
+        state.monthlyNotes[mKey].theme = themeInput ? themeInput.value : '';
+        state.monthlyNotes[mKey].memo = memoTextarea ? memoTextarea.value : '';
+        saveMonthlyNotesToStorage();
+      };
+
+      if (themeInput) themeInput.addEventListener('input', handleMonthlyNoteUpdate);
+      if (memoTextarea) memoTextarea.addEventListener('input', handleMonthlyNoteUpdate);
     }
 
     // 渲染單一週次的進度清單卡片（在「當月任務」與「當日計劃下半部」共用結構）
@@ -973,16 +1093,18 @@
       const dateObj = new Date(year, monthIndex, day);
       const weekDayNames = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
       const weekDayLabel = weekDayNames[dateObj.getDay()];
-
-      // 取得該日所屬的當月週次（核心連動邏輯）
       const weekInfo = getWeekInfoForDate(year, monthIndex, day);
 
-      // 取得或初始化當日自由計劃資料
+      // 取得或初始化當日自由計劃資料（包含三則感恩日記）
       const dailyData = state.dailyPlans[dateStr] || {
         focus: '',
         mood: '',
-        notes: ''
+        notes: '',
+        gratitude: ['', '', '']
       };
+      const gratitudeList = Array.isArray(dailyData.gratitude)
+        ? [dailyData.gratitude[0] || '', dailyData.gratitude[1] || '', dailyData.gratitude[2] || '']
+        : ['', '', ''];
 
       const moods = ['☀️', '☕', '🌿', '✨', '📖', '🔋', '🌧️'];
 
@@ -1045,15 +1167,21 @@
               </div>
 
               <!-- 快捷插入按鈕（特別方便 iPad / 平板觸控書寫） -->
-              <div class="flex items-center gap-1.5">
-                <button type="button" onclick="insertTextAtCursor('• ')" class="text-xs font-medium px-2.5 py-1.5 rounded-lg bg-paper-card hover:bg-paper-hover border border-paper-border text-paper-ink transition-colors cursor-pointer">
-                  + 項目符號
-                </button>
+              <div class="flex flex-wrap items-center gap-1.5">
                 <button type="button" onclick="insertTextAtCursor('☐ ')" class="text-xs font-medium px-2.5 py-1.5 rounded-lg bg-paper-card hover:bg-paper-hover border border-paper-border text-paper-ink transition-colors cursor-pointer">
-                  + 小方框
+                  ☐ 待辦框
+                </button>
+                <button type="button" onclick="insertTextAtCursor('• ')" class="text-xs font-medium px-2.5 py-1.5 rounded-lg bg-paper-card hover:bg-paper-hover border border-paper-border text-paper-ink transition-colors cursor-pointer">
+                  • 項目
+                </button>
+                <button type="button" onclick="insertTextAtCursor('★ ')" class="text-xs font-medium px-2.5 py-1.5 rounded-lg bg-paper-card hover:bg-paper-hover border border-paper-border text-paper-ink transition-colors cursor-pointer">
+                  ★ 重點
+                </button>
+                <button type="button" onclick="insertTextAtCursor('→ ')" class="text-xs font-medium px-2.5 py-1.5 rounded-lg bg-paper-card hover:bg-paper-hover border border-paper-border text-paper-ink transition-colors cursor-pointer">
+                  → 行動
                 </button>
                 <button type="button" onclick="insertCurrentTime()" class="text-xs font-medium px-2.5 py-1.5 rounded-lg bg-paper-card hover:bg-paper-hover border border-paper-border text-paper-ink transition-colors cursor-pointer">
-                  + 時間戳
+                  + 時間
                 </button>
               </div>
             </div>
@@ -1075,9 +1203,9 @@
               <div>
                 <textarea
                   id="dailyNotesTextarea"
-                  rows="8"
+                  rows="7"
                   placeholder="在這裡自由安排今天的時間軸、靈感草稿、會議記錄或隨筆心情...（所有內容都會自動即時儲存）"
-                  class="w-full lined-paper text-sm sm:text-base text-paper-ink placeholder-paper-muted/50 px-3 sm:px-4 py-1 rounded-xl border border-paper-border/70 focus:outline-none focus:border-paper-accent resize-y min-h-[240px]"
+                  class="w-full lined-paper text-sm sm:text-base text-paper-ink placeholder-paper-muted/50 px-3 sm:px-4 py-1 rounded-xl border border-paper-border/70 focus:outline-none focus:border-paper-accent resize-y min-h-[200px]"
                 >${escapeHtml(dailyData.notes || '')}</textarea>
               </div>
             </div>
@@ -1112,32 +1240,78 @@
               </button>
             </div>
 
-            <!-- 直接渲染並雙向綁定該週的進度清單卡片 -->
-            <div>
-              ${renderWeeklyCard(year, monthIndex, weekInfo, true)}
+            <!-- 嵌入對應週次的進度清單卡片（與「當月任務」頁面共享同一份即時資料） -->
+            ${renderWeeklyCard(year, monthIndex, weekInfo, true)}
+          </section>
+
+          <!-- ================================================================
+               底部區塊：每日感恩日記 (Gratitude Journal - 放在月任務連動下方)
+               ================================================================ -->
+          <section class="gratitude-paper border border-paper-rose/35 rounded-2xl shadow-paper overflow-hidden">
+            <div class="bg-paper-roseLight/85 border-b border-paper-rose/25 px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-paper-rose/15 text-paper-rose text-sm">
+                  ♥
+                </span>
+                <div>
+                  <h3 class="font-serif font-bold text-base sm:text-lg text-paper-ink">今日感恩日記</h3>
+                </div>
+              </div>
+              <span class="text-xs text-paper-muted">記錄今天值得感謝的三件小事，累積日常幸福感</span>
+            </div>
+
+            <div class="p-4 sm:p-6 space-y-3">
+              ${[
+                { idx: 0, placeholder: '1. 今天發生了什麼讓你微笑或感到溫暖的小事？' },
+                { idx: 1, placeholder: '2. 感謝哪一位家人、朋友、同事或陌生人的幫助？' },
+                { idx: 2, placeholder: '3. 感謝今天的自己完成了什麼努力，或擁有什麼美好事物？' }
+              ].map(item => `
+                <div class="flex items-center gap-3 bg-paper-card/90 px-3.5 py-2.5 rounded-xl border border-paper-rose/25 focus-within:border-paper-rose focus-within:ring-2 focus-within:ring-paper-rose/15 transition-all">
+                  <span class="w-6 h-6 rounded-full bg-paper-roseLight text-paper-rose font-serif font-bold text-xs flex items-center justify-center shrink-0">
+                    ${item.idx + 1}
+                  </span>
+                  <input
+                    id="gratitudeInput-${item.idx}"
+                    data-gratitude-idx="${item.idx}"
+                    type="text"
+                    value="${escapeHtml(gratitudeList[item.idx])}"
+                    placeholder="${item.placeholder}"
+                    class="gratitude-input flex-1 bg-transparent text-sm sm:text-base text-paper-ink placeholder-paper-muted/55 focus:outline-none"
+                  />
+                </div>
+              `).join('')}
             </div>
           </section>
         </div>
       `;
     }
 
-    // 綁定當日計劃上半部輸入框的自動儲存監聽器
+    // 綁定當日計劃上半部輸入框與感恩日記的自動儲存監聽器
     function attachDailyEditorListeners() {
       const focusInput = document.getElementById('dailyFocusInput');
       const notesTextarea = document.getElementById('dailyNotesTextarea');
+      const gratitudeInputs = document.querySelectorAll('.gratitude-input');
 
       const handleUpdate = () => {
         const dateStr = state.selectedDateStr;
         if (!state.dailyPlans[dateStr]) {
-          state.dailyPlans[dateStr] = { focus: '', mood: '', notes: '' };
+          state.dailyPlans[dateStr] = { focus: '', mood: '', notes: '', gratitude: ['', '', ''] };
+        }
+        if (!Array.isArray(state.dailyPlans[dateStr].gratitude)) {
+          state.dailyPlans[dateStr].gratitude = ['', '', ''];
         }
         state.dailyPlans[dateStr].focus = focusInput ? focusInput.value : '';
         state.dailyPlans[dateStr].notes = notesTextarea ? notesTextarea.value : '';
+        gratitudeInputs.forEach(input => {
+          const idx = Number(input.dataset.gratitudeIdx);
+          state.dailyPlans[dateStr].gratitude[idx] = input.value;
+        });
         saveDailyToStorage();
       };
 
       if (focusInput) focusInput.addEventListener('input', handleUpdate);
       if (notesTextarea) notesTextarea.addEventListener('input', handleUpdate);
+      gratitudeInputs.forEach(input => input.addEventListener('input', handleUpdate));
     }
 
     // 切換前一天 / 後一天
@@ -1152,7 +1326,7 @@
     function selectDailyMood(mood) {
       const dateStr = state.selectedDateStr;
       if (!state.dailyPlans[dateStr]) {
-        state.dailyPlans[dateStr] = { focus: '', mood: '', notes: '' };
+        state.dailyPlans[dateStr] = { focus: '', mood: '', notes: '', gratitude: ['', '', ''] };
       }
       state.dailyPlans[dateStr].mood = state.dailyPlans[dateStr].mood === mood ? '' : mood;
       saveDailyToStorage();
@@ -1187,6 +1361,37 @@
       const hh = String(now.getHours()).padStart(2, '0');
       const mm = String(now.getMinutes()).padStart(2, '0');
       insertTextAtCursor(`${hh}:${mm} `);
+    }
+
+    /**
+     * 從當日自由筆記中解析帶有時間標記的行（支援 9:00、09:30、14：30、• 09:00 等格式）
+     * 並依時間先後自動排序，回傳給主畫面月曆顯示
+     */
+    function extractTimedEvents(notesText) {
+      if (!notesText) return [];
+      const lines = notesText.split('\n');
+      const events = [];
+      // 匹配行首（允許前綴符號如 •、☐、★、-）的時間格式 HH:MM 或 H:MM
+      const timeRegex = /^[•☐☑★→\-\*\s]*([01]?\d|2[0-3])[:：]([0-5]\d)\s*(.*)$/;
+
+      lines.forEach(line => {
+        const trimmed = line.trim();
+        if (!trimmed) return;
+        const match = trimmed.match(timeRegex);
+        if (match) {
+          const hourNum = Number(match[1]);
+          const minStr = match[2];
+          const formattedTime = `${String(hourNum).padStart(2, '0')}:${minStr}`;
+          const title = match[3].trim() || '已排定時段';
+          events.push({
+            sortMinutes: hourNum * 60 + Number(minStr),
+            time: formattedTime,
+            title
+          });
+        }
+      });
+
+      return events.sort((a, b) => a.sortMinutes - b.sortMinutes);
     }
 
     // HTML 字元跳脫防護 (XSS 防護)
