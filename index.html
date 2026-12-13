@@ -1366,25 +1366,47 @@
     }
 
     /**
-     * 從當日自由筆記中解析帶有時間標記的行（支援 9:00、09:30、14：30、• 09:00 等格式）
-     * 並依時間先後自動排序，回傳給主畫面月曆顯示
+     * 從當日自由筆記中解析帶有時間標記的行
+     * 支援多種自然書寫格式：
+     * - 09:00 / 9:30 / 14：30 / 9.30
+     * - 9點 / 14點30 / 14點半
+     * - 前方帶有文字或符號（例如：• 09:00 會議、早上 8:30 早餐）
      */
     function extractTimedEvents(notesText) {
       if (!notesText) return [];
       const lines = notesText.split('\n');
       const events = [];
-      // 匹配行首（允許前綴符號如 •、☐、★、-）的時間格式 HH:MM 或 H:MM
-      const timeRegex = /^[•☐☑★→\-\*\s]*([01]?\d|2[0-3])[:：]([0-5]\d)\s*(.*)$/;
+
+      // 1. 匹配 HH:MM、H:MM、HH：MM、HH.MM（允許前面有簡短文字或項目符號）
+      const colonTimeRegex = /^[^\d\n]{0,6}?([01]?\d|2[0-3])[:：\.]([0-5]\d)\s*(.*)$/;
+      // 2. 匹配中文「X點」或「X點XX」或「X點半」
+      const chineseTimeRegex = /^[^\d\n]{0,6}?([01]?\d|2[0-3])點(半|[0-5]\d)?\s*(.*)$/;
 
       lines.forEach(line => {
         const trimmed = line.trim();
         if (!trimmed) return;
-        const match = trimmed.match(timeRegex);
+
+        let match = trimmed.match(colonTimeRegex);
         if (match) {
           const hourNum = Number(match[1]);
           const minStr = match[2];
           const formattedTime = `${String(hourNum).padStart(2, '0')}:${minStr}`;
-          const title = match[3].trim() || '已排定時段';
+          const title = match[3].trim() || trimmed;
+          events.push({
+            sortMinutes: hourNum * 60 + Number(minStr),
+            time: formattedTime,
+            title
+          });
+          return;
+        }
+
+        match = trimmed.match(chineseTimeRegex);
+        if (match) {
+          const hourNum = Number(match[1]);
+          const minPart = match[2];
+          const minStr = minPart === '半' ? '30' : (minPart ? minPart : '00');
+          const formattedTime = `${String(hourNum).padStart(2, '0')}:${minStr}`;
+          const title = match[3].trim() || trimmed;
           events.push({
             sortMinutes: hourNum * 60 + Number(minStr),
             time: formattedTime,
